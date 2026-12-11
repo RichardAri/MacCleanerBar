@@ -16,7 +16,7 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
     private let leftoversStack = NSStackView()
     private let spinner = NSProgressIndicator()
     /// Shown when macOS blocks a removal, to open the right setting.
-    private let permissionButton = ClosureButton(title: t("Dar permiso"), handler: {})
+    private let permissionButton = ClosureButton(title: t("Abrir Ajustes"), handler: {})
 
     private var apps: [InstalledApp] = []
     private var filtered: [InstalledApp] = []
@@ -460,7 +460,7 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
                 self.reloadApps()
                 // Last, because a new scan clears the status line.
                 self.statusLabel.stringValue = result.message
-                self.permissionButton.isHidden = !result.blockedByPermission
+                self.permissionButton.isHidden = !result.adminFailed
                 self.releaseBusy()
             }
         }

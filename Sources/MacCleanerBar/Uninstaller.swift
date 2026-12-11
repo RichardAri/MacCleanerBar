@@ -297,7 +297,12 @@ final class Uninstaller {
 
         func requiresAdmin(for path: String) -> Bool {
             let parent = (path as NSString).deletingLastPathComponent
-            return !fm.isWritableFile(atPath: parent)
+            if !fm.isWritableFile(atPath: parent) { return true }
+            // An app of another user, root in /Applications for example, cannot
+            // go to the Trash: macOS refuses to move it. Administrator rights
+            // delete it instead.
+            let owner = (try? fm.attributesOfItem(atPath: path)[.ownerAccountID]) as? NSNumber
+            return owner.map { $0.uint32Value != getuid() } ?? false
         }
 
         func add(_ path: String, kind: String, needsAdmin: Bool? = nil,
@@ -534,14 +539,12 @@ final class Uninstaller {
     struct RemovalResult {
         var removed = 0
         var failed: [String] = []
+        /// True when the administrator step failed and something it had to
+        /// delete is still there. The cause is unknown, so the panel offers
+        /// the setting that usually fixes it.
+        var adminFailed = false
         /// Why the administrator step failed, when macOS gave a reason.
         var adminError = ""
-
-        /// True when macOS blocked the removal for lack of App Management.
-        var blockedByPermission: Bool {
-            let lower = adminError.lowercased()
-            return lower.contains("not permitted") || lower.contains("not authorized")
-        }
 
         var message: String {
             var text: String
@@ -551,9 +554,10 @@ final class Uninstaller {
                 text = String(format: t("Se eliminaron %d elementos. Fallaron %d: %@"),
                               removed, failed.count, failed.prefix(3).joined(separator: ", "))
             }
-            if blockedByPermission {
-                text += " " + t("macOS no dejó borrar los archivos de la app. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y vuelve a intentarlo.")
-            } else if !adminError.isEmpty {
+            if adminFailed {
+                text += " " + t("Falló el paso de administrador y algunos archivos siguen ahí. Revisá Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps.")
+            }
+            if !adminError.isEmpty {
                 text += " " + String(format: t("Motivo: %@"), adminError)
             }
             return text
@@ -671,6 +675,7 @@ final class Uninstaller {
                 for step in plan {
                     if FileManager.default.fileExists(atPath: step.item.url.path) {
                         result.failed.append(step.item.url.lastPathComponent)
+                        result.adminFailed = true
                     } else {
                         result.removed += 1
                     }

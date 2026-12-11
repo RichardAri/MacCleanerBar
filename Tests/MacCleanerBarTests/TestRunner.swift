@@ -498,16 +498,17 @@ struct TestRunner {
         equal(refused.removed, 0, "no borra rutas protegidas")
         equal(refused.failed.count, 2, "informa las dos rutas protegidas")
 
-        // A blocked removal says why and points at the App Management setting.
+        // A failed administrator step points at the App Management setting.
         var blocked = Uninstaller.RemovalResult()
         blocked.failed = ["BlueStacks.app"]
+        blocked.adminFailed = true
         blocked.adminError = "rm: /Applications/BlueStacks.app: Operation not permitted"
-        check(blocked.blockedByPermission, "detecta el bloqueo de permisos")
         check(blocked.message.contains("Gestión de apps"), "el aviso nombra Gestión de apps: \(blocked.message)")
+        check(blocked.message.contains("Motivo:"), "el aviso muestra el motivo")
+        // A user file that failed does not point at the setting.
         var plain = Uninstaller.RemovalResult()
         plain.failed = ["x"]
-        plain.adminError = "rm: /tmp/x: No such file or directory"
-        check(!plain.blockedByPermission, "otro error no se toma por permiso")
+        check(!plain.message.contains("Gestión de apps"), "un fallo del usuario no nombra Gestión de apps")
 
         // Remove the fake app and its files in place.
         let result = Uninstaller.shared.remove(found, app: app, trash: false)

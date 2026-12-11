@@ -141,7 +141,7 @@
 "Eliminar" = "Remove";
 "Cancelar" = "Cancel";
 "Eliminando…" = "Removing…";
-"macOS no dejó borrar los archivos de la app. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y vuelve a intentarlo." = "macOS did not let the app files be deleted. Turn on MacCleanerBar in System Settings > Privacy & Security > App Management and try again.";
+"Falló el paso de administrador y algunos archivos siguen ahí. Revisá Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps." = "The administrator step failed and some files are still there. Check System Settings > Privacy & Security > App Management.";
 "Motivo: %@" = "Reason: %@";
 "Abre Ajustes del Sistema en Privacidad y Seguridad." = "Opens System Settings in Privacy & Security.";
 "Todo el fabricante" = "Whole vendor";

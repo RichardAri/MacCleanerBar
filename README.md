@@ -8,7 +8,7 @@ No usa Python, Electron ni dependencias externas. No envía datos a Internet. To
 
 La forma más rápida de instalar la app es descargar el compilado desde **[Releases](../../releases/latest)**.
 
-1. Abre la página de Releases y descarga el zip de la última versión, por ejemplo `MacCleanerBar-1.1.0.zip`. El número sube con cada versión.
+1. Abre la página de Releases y descarga el zip de la última versión, por ejemplo `MacCleanerBar-1.2.0.zip`. El número sube con cada versión.
 2. Descomprime el zip y arrastra `MacCleanerBar.app` a **Aplicaciones**.
 3. Ábrela. La primera vez, macOS puede bloquearla: haz clic derecho sobre la app, elige **Abrir** y confirma.
 4. Si macOS dice que la app está dañada, quita la cuarentena desde la Terminal:
@@ -47,8 +47,8 @@ Si hay una copia de MacCleanerBar abierta, el script la cierra antes de compilar
 El workflow `.github/workflows/release.yml` compila y sube el zip a GitHub Releases. Para publicar, sube el número de versión en `Resources/Info.plist` y empuja una etiqueta:
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 También se puede lanzar a mano desde la pestaña **Actions** del repositorio.
@@ -165,7 +165,7 @@ La vista previa muestra cada ruta y el comando de administrador. La app cierra a
 - Las extensiones de sistema se quitan con `systemextensionsctl uninstall`.
 - Las extensiones antiguas de `/Library/Extensions` aparecen sin seleccionar por defecto.
 
-Para borrar otra app, macOS pide la contraseña de administrador y además el permiso **Gestión de apps**. Si falta, el primer intento puede fallar: el panel sigue abierto, muestra el motivo y ofrece el botón **Dar permiso**. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y repite la eliminación. El permiso se mantiene mientras la app no cambie de firma; al recompilar, macOS puede pedirlo otra vez.
+Para borrar otra app, macOS pide la contraseña de administrador y además el permiso **Gestión de apps**. Si falta, el primer intento puede fallar: el panel sigue abierto, muestra el motivo y ofrece el botón **Abrir Ajustes**. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y repite la eliminación. El permiso se mantiene mientras la app no cambie de firma; al recompilar, macOS puede pedirlo otra vez.
 - Las rutas del sistema (`/System`, `/usr`, `/private/var`…) nunca se borran con `rm`.
 - Las carpetas del sistema con permiso de administrador se borran con `rm -rf` después de pedir la contraseña.
 
