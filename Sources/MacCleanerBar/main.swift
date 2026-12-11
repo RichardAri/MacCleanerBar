@@ -51,6 +51,22 @@ if arguments.contains("--dump-espacio") {
         print("\(check) \(item.line)")
         print("    \(item.detail)")
     }
+
+    let started = Date()
+    let files = LargeFileScanner.scan(home: home)
+    let seconds = Date().timeIntervalSince(started)
+    print(String(format: t("Archivos grandes: %d en %.2f s"), files.count, seconds))
+    for file in files.prefix(5) {
+        print("    \(StartupItem.formatBytes(file.size)) \(file.url.path)")
+    }
+
+    let foldersStarted = Date()
+    let folders = HeavyFolderScanner.scan(home: home)
+    let foldersSeconds = Date().timeIntervalSince(foldersStarted)
+    print(String(format: t("Carpetas pesadas: %d en %.2f s"), folders.count, foldersSeconds))
+    for folder in folders.prefix(5) {
+        print("    \(StartupItem.formatBytes(folder.size)) \(folder.url.path)")
+    }
     exit(0)
 }
 

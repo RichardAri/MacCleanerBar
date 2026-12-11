@@ -620,7 +620,7 @@ struct TestRunner {
         let small = bigFolder.appendingPathComponent("note.txt")
         fm.createFile(atPath: big.path, contents: Data(repeating: 0, count: 2_000_000))
         fm.createFile(atPath: small.path, contents: Data(repeating: 0, count: 1_000))
-        let bigFiles = LargeFileScanner.scan(home: bigFolder.path, minimum: 1_000_000)
+        let bigFiles = LargeFileScanner.walk(home: bigFolder.path, minimum: 1_000_000)
         equal(bigFiles.count, 1, "un solo archivo grande")
         equal(bigFiles.first?.url.lastPathComponent, "video.bin", "el archivo grande")
         equal(bigFiles.first?.size, 2_000_000, "tamaño del archivo grande")
@@ -737,7 +737,12 @@ struct TestRunner {
         check(SpotlightFiles.accept(path: inPackage.path, home: spot.path, minimum: 512) == nil, "dentro de un paquete descartado")
         check(SpotlightFiles.accept(path: inLibrary.path, home: spot.path, minimum: 512) == nil, "Library descartado")
         check(SpotlightFiles.accept(path: downloads.path, home: spot.path, minimum: 1) == nil, "carpeta descartada")
-        equal(LargeFileScanner.scan(home: spot.path, minimum: 512).count, 1, "el recorrido de respaldo encuentra el archivo")
+        let resolvedSpot = LargeFileScanner.realPath(spot.path)
+        equal(SpotlightFiles.scan(home: spot.path, minimum: 512)?.count, 0, "Spotlight contesta aunque no encuentre nada")
+        let walkFound = LargeFileScanner.walk(home: spot.path, minimum: 512).map { $0.url.path }
+        equal(walkFound.count, 1, "el recorrido de respaldo encuentra el archivo")
+        check(walkFound.contains(where: { $0.hasSuffix("/Downloads/video.mov") }), "el recorrido acepta el archivo propio")
+        check(!walkFound.contains(where: { $0.hasPrefix((resolvedSpot as NSString).appendingPathComponent("Library")) }), "el recorrido no muestra Library")
         try? FileManager.default.removeItem(at: spot)
 
         // The report tells apart freed bytes, files in the Trash and failures.

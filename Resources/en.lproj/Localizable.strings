@@ -248,3 +248,5 @@
 "Volvieron %d elementos a su lugar." = "%d items went back to their place.";
 "No se pudieron restaurar %d." = "%d could not be restored.";
 "No había nada que restaurar." = "There was nothing to restore.";
+"Archivos grandes: %d en %.2f s" = "Large files: %d in %.2f s";
+"Carpetas pesadas: %d en %.2f s" = "Heavy folders: %d in %.2f s";

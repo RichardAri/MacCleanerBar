@@ -378,14 +378,19 @@ enum LargeFileScanner {
     static let defaultMinimum: UInt64 = 100_000_000
 
     static func scan(home: String, minimum: UInt64 = defaultMinimum, limit: Int = 40) -> [LargeFile] {
-        let quick = SpotlightFiles.scan(home: home, minimum: minimum, limit: limit)
-        guard quick.isEmpty else { return quick }
+        // An empty answer from Spotlight is still an answer: no big files.
+        if let quick = SpotlightFiles.scan(home: home, minimum: minimum, limit: limit) {
+            return quick
+        }
         return walk(home: home, minimum: minimum, limit: limit)
     }
 
     /// Reads every folder of the home one by one. Slower, but always works.
     static func walk(home: String, minimum: UInt64 = defaultMinimum, limit: Int = 40) -> [LargeFile] {
-        let root = (home as NSString).standardizingPath
+        // The enumerator returns resolved paths, so the root is resolved too:
+        // otherwise a symlinked home, such as /var, never matches and Library
+        // stops being skipped.
+        let root = realPath(home)
         let library = root + "/Library"
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey]
         guard let enumerator = FileManager.default.enumerator(
@@ -410,6 +415,16 @@ enum LargeFileScanner {
             found.append(LargeFile(url: url, size: size))
         }
         return found.sorted { $0.size > $1.size }.prefix(limit).map { $0 }
+    }
+
+    /// The real path of a folder, with every link resolved. The enumerator
+    /// prints real paths, so the folder must be compared the same way.
+    static func realPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else {
+            return (path as NSString).standardizingPath
+        }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 }
 
@@ -488,14 +503,15 @@ enum SpotlightFiles {
         ".xcworkspace", ".photoslibrary", ".logicx", ".rtfd", ".pkg"
     ]
 
+    /// Nil when Spotlight cannot answer, so the caller walks the folders.
     static func scan(home: String, minimum: UInt64 = LargeFileScanner.defaultMinimum,
-                     limit: Int = 40) -> [LargeFile] {
+                     limit: Int = 40) -> [LargeFile]? {
         let result = Shell.run("/usr/bin/mdfind",
                                ["-onlyin", home, "kMDItemFSSize >= \(minimum)"],
                                timeout: 20)
         guard result.ok,
               !result.output.lowercased().contains("indexing disabled")
-        else { return [] }
+        else { return nil }
 
         var found: [LargeFile] = []
         for line in result.output.split(separator: "\n") {
