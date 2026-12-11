@@ -15,6 +15,8 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
     private let leftoversScroll = NSScrollView()
     private let leftoversStack = NSStackView()
     private let spinner = NSProgressIndicator()
+    /// Shown when macOS blocks a removal, to open the right setting.
+    private let permissionButton = ClosureButton(title: t("Dar permiso"), handler: {})
 
     private var apps: [InstalledApp] = []
     private var filtered: [InstalledApp] = []
@@ -70,7 +72,7 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byWordWrapping
-        statusLabel.maximumNumberOfLines = 2
+        statusLabel.maximumNumberOfLines = 5
 
         removeButton.target = self
         removeButton.action = #selector(removeSelected)
@@ -91,6 +93,12 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
         }
         selectAllButton.onClick = { [weak self] in self?.selectAllLeftovers() }
         selectNoneButton.onClick = { [weak self] in self?.selectNoLeftovers() }
+        permissionButton.bezelStyle = .inline
+        permissionButton.isBordered = false
+        permissionButton.font = .systemFont(ofSize: 11)
+        permissionButton.toolTip = t("Abre Ajustes del Sistema en Privacidad y Seguridad.")
+        permissionButton.isHidden = true
+        permissionButton.onClick = { [weak self] in self?.openPrivacySettings() }
 
         let controls = NSStackView(views: [searchField, familyCheckbox])
         controls.orientation = .horizontal
@@ -122,7 +130,7 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
         leftoversScroll.borderType = .bezelBorder
         leftoversScroll.translatesAutoresizingMaskIntoConstraints = false
 
-        let footer = NSStackView(views: [removeButton, selectAllButton, selectNoneButton, spinner])
+        let footer = NSStackView(views: [removeButton, selectAllButton, selectNoneButton, permissionButton, spinner])
         footer.orientation = .horizontal
         footer.alignment = .centerY
         footer.spacing = 8
@@ -434,8 +442,12 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
 
     private func performRemoval(app: InstalledApp, chosen: [LeftoverItem]) {
         removeButton.isEnabled = false
+        permissionButton.isHidden = true
         spinner.startAnimation(nil)
         statusLabel.stringValue = t("Eliminando…")
+        // The password dialog takes the focus: without this the panel closes
+        // and the user never sees the result.
+        holdBusy()
 
         Uninstaller.shared.stop(app: app)
 
@@ -444,12 +456,20 @@ final class UninstallViewController: NSViewController, NSTableViewDataSource, NS
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.spinner.stopAnimation(nil)
-                self.selectedApp = app
                 self.scan(app: app)
                 self.reloadApps()
                 // Last, because a new scan clears the status line.
                 self.statusLabel.stringValue = result.message
+                self.permissionButton.isHidden = !result.blockedByPermission
+                self.releaseBusy()
             }
         }
+    }
+
+    /// Opens Privacy & Security, where App Management lets an app delete
+    /// other apps.
+    private func openPrivacySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 }

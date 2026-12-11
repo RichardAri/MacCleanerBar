@@ -164,6 +164,8 @@ La vista previa muestra cada ruta y el comando de administrador. La app cierra a
 - Los recibos se quitan con `pkgutil --forget`.
 - Las extensiones de sistema se quitan con `systemextensionsctl uninstall`.
 - Las extensiones antiguas de `/Library/Extensions` aparecen sin seleccionar por defecto.
+
+Para borrar otra app, macOS pide la contraseña de administrador y además el permiso **Gestión de apps**. Si falta, el primer intento puede fallar: el panel sigue abierto, muestra el motivo y ofrece el botón **Dar permiso**. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y repite la eliminación. El permiso se mantiene mientras la app no cambie de firma; al recompilar, macOS puede pedirlo otra vez.
 - Las rutas del sistema (`/System`, `/usr`, `/private/var`…) nunca se borran con `rm`.
 - Las carpetas del sistema con permiso de administrador se borran con `rm -rf` después de pedir la contraseña.
 
@@ -182,7 +184,9 @@ La pestaña **Espacio** muestra cuánto disco queda y qué se puede liberar. Cad
 - **Contenedores sin usar (Podman)**: quita imágenes y volúmenes que ningún contenedor usa y compacta la máquina virtual. Los contenedores que usas se quedan.
 - **Papelera**: la vacía para siempre. No se puede deshacer.
 
-Las medidas llegan una a una, así que una carpeta grande no bloquea el panel. La búsqueda de archivos grandes y de carpetas pesadas se guarda unos minutos: al volver a la pestaña no se recorre otra vez tu carpeta personal. El botón de recargar la borra y vuelve a medir. Antes de borrar, la app muestra la lista y pide confirmación. Solo vacía carpetas dentro de tu carpeta personal.
+Las medidas llegan una a una, así que una carpeta grande no bloquea el panel. La búsqueda de archivos grandes y de carpetas pesadas se guarda unos minutos: al volver a la pestaña no se recorre otra vez tu carpeta personal. El botón de recargar la borra y vuelve a medir.
+
+Los archivos grandes se piden a Spotlight, que ya leyó el disco: la respuesta tarda una fracción de segundo. Si Spotlight está apagado o no puede contestar, la app recorre las carpetas, que es más lento pero siempre funciona. Antes de borrar, la app muestra la lista y pide confirmación. Solo vacía carpetas dentro de tu carpeta personal.
 
 ### Archivos grandes
 
@@ -190,17 +194,25 @@ Debajo de los grupos aparece **Archivos grandes**: tus archivos de más de 100 M
 
 Ninguno viene marcado: son tus archivos. Los que marques van a la Papelera, no se borran para siempre. El espacio se libera cuando vacías la Papelera, así que el aviso final dice cuántos archivos se movieron.
 
+Después de mover archivos, el panel muestra un botón **Restaurar** para devolverlos a su sitio. La app apunta dónde quedó cada uno, así que también sirve si cerraste el panel y lo abriste más tarde. Un archivo que ya existe en el lugar de origen no se pisa: queda en la Papelera.
+
 ### Carpetas pesadas
 
 Debajo aparece **Carpetas pesadas de tu carpeta personal**: las carpetas de primer nivel que pasan de 100 MB, de la más pesada a la más liviana. `~/Library` y `~/Applications` no aparecen: la primera ya está en los grupos y la segunda se quita desde Desinstalar. Las carpetas ocultas y los enlaces tampoco aparecen.
 
 Ninguna viene marcada. Si marcas una, se mueve **entera** a la Papelera, con todo su contenido. La confirmación muestra su nombre y su peso antes de hacer nada.
 
+Cada carpeta tiene un triángulo. Ábrelo para ver qué ocupa más dentro: subcarpetas y archivos de más de 1 MB, del más pesado al más ligero. Puedes seguir abriendo carpetas, y el título muestra dónde estás (`Carpetas pesadas › Documents › GitHub`). Ahí marcas solo lo que quieras mover. **‹ Volver** sube un nivel.
+
+Lo que marques dentro se suma al botón. Al volver arriba, una nota **También marcado** recuerda lo que elegiste en otras carpetas. Si marcas una carpeta y algo de dentro, solo se mueve la de fuera: el contenido ya va con ella.
+
 ## Teclado y accesibilidad
 
 - `⌘1`, `⌘2`, `⌘3`, `⌘4`: cambia de pestaña.
 - `⌘W`: cierra el panel.
 - `⌘Q`: cierra la app.
+
+El panel se cierra al tocar otra ventana, menos mientras mide, confirma o limpia. En ese rato queda abierto para que el trabajo no se corte a la mitad. Con `⌘W` o con el icono de la barra lo cierras igual.
 
 La barra de menús tiene etiqueta y valor de accesibilidad. Los botones con solo icono tienen descripción.
 

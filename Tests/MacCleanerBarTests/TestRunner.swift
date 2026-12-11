@@ -498,6 +498,17 @@ struct TestRunner {
         equal(refused.removed, 0, "no borra rutas protegidas")
         equal(refused.failed.count, 2, "informa las dos rutas protegidas")
 
+        // A blocked removal says why and points at the App Management setting.
+        var blocked = Uninstaller.RemovalResult()
+        blocked.failed = ["BlueStacks.app"]
+        blocked.adminError = "rm: /Applications/BlueStacks.app: Operation not permitted"
+        check(blocked.blockedByPermission, "detecta el bloqueo de permisos")
+        check(blocked.message.contains("Gestión de apps"), "el aviso nombra Gestión de apps: \(blocked.message)")
+        var plain = Uninstaller.RemovalResult()
+        plain.failed = ["x"]
+        plain.adminError = "rm: /tmp/x: No such file or directory"
+        check(!plain.blockedByPermission, "otro error no se toma por permiso")
+
         // Remove the fake app and its files in place.
         let result = Uninstaller.shared.remove(found, app: app, trash: false)
         equal(result.failed.count, 0, "borrado sin fallos: \(result.failed)")
@@ -655,6 +666,19 @@ struct TestRunner {
         equal(heavyFolders.count, 1, "una sola carpeta pesada")
         equal(heavyFolders.first?.url.lastPathComponent, "grande", "la carpeta pesada")
         check((heavyFolders.first?.size ?? 0) >= 2_000_000, "tamaño de la carpeta pesada")
+
+        // A heavy folder opens, and its heavy items can be picked one by one.
+        let sub = heavy.appendingPathComponent("sub")
+        try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        fm.createFile(atPath: sub.appendingPathComponent("b.bin").path,
+                      contents: Data(repeating: 0, count: 1_500_000))
+        let inside = HeavyFolderScanner.children(of: heavy, minimum: 1_000_000)
+        equal(inside.count, 2, "dos elementos dentro de la carpeta pesada")
+        equal(inside.first?.url.lastPathComponent, "a.bin", "el archivo más pesado primero")
+        check(inside.first?.isFolder == false, "un archivo no se abre")
+        check(inside.last?.isFolder == true, "una subcarpeta se abre")
+        check(HeavyFolderScanner.children(of: heavy, minimum: 10_000_000).isEmpty,
+              "lo liviano no se muestra")
 
         // The home folder itself is never moved to the Trash.
         let homeItem = SpaceItem(id: "home", title: "Home", detail: "",

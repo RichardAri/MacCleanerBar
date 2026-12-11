@@ -32,8 +32,15 @@ final class SpaceViewController: NSViewController {
 
     /// The heavy folders directly inside the home folder.
     private var heavyFolders: [HeavyFolder] = []
-    private var selectedFolders = Set<String>()
+    /// The marked folders, by path, with the size they showed.
+    private var selectedFolders: [String: HeavyFolder] = [:]
     private var isScanningFolders = false
+
+    /// The folders the user opened, from the home folder down.
+    private var browseStack: [URL] = []
+    /// What the open folder holds, heaviest first.
+    private var browseItems: [HeavyFolder] = []
+    private var isScanningBrowse = false
 
     private var isMeasuring: Bool { !pending.isEmpty }
     private var isRestoring = false
@@ -151,6 +158,8 @@ final class SpaceViewController: NSViewController {
     func refresh(force: Bool = false) {
         guard !isMeasuring, !isCleaning else { return }
         if force { SpaceScanCache.clear() }
+        // Every refresh rebuilds the list, so the folder the user left is gone.
+        resetBrowsing()
         holdBusy()
         updateRestoreButton()
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -210,7 +219,7 @@ final class SpaceViewController: NSViewController {
         if let cached = SpaceScanCache.heavyFolders() {
             heavyFolders = cached
             isScanningFolders = false
-            selectedFolders = selectedFolders.intersection(Set(cached.map { $0.url.path }))
+            pruneSelectedFolders()
         } else if !isScanningFolders {
             isScanningFolders = true
             DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -220,7 +229,7 @@ final class SpaceViewController: NSViewController {
                     SpaceScanCache.store(heavyFolders: folders)
                     self.isScanningFolders = false
                     self.heavyFolders = folders
-                    self.selectedFolders = self.selectedFolders.intersection(Set(folders.map { $0.url.path }))
+                    self.pruneSelectedFolders()
                     self.rebuild()
                     self.releaseBusy()
                 }
@@ -236,7 +245,8 @@ final class SpaceViewController: NSViewController {
     }
 
     private func releaseBusy() {
-        guard busyHeld, pending.isEmpty, !isScanningFiles, !isScanningFolders, !isCleaning else { return }
+        guard busyHeld, pending.isEmpty, !isScanningFiles, !isScanningFolders,
+              !isScanningBrowse, !isCleaning else { return }
         busyHeld = false
         PanelBusy.end()
     }
@@ -340,57 +350,182 @@ final class SpaceViewController: NSViewController {
         updateButton()
     }
 
-    /// The heavy folders of the home, heaviest first. Nothing is marked.
+    /// The heavy folders of the home, heaviest first. Nothing is marked. A
+    /// folder opens, so the user can pick a heavy item inside it.
     private func addHeavyFoldersSection() {
-        let heading = NSTextField(labelWithString: t("Carpetas pesadas de tu carpeta personal"))
+        let heading = NSTextField(labelWithString: heavyHeading)
         heading.font = .systemFont(ofSize: 11, weight: .semibold)
+        heading.lineBreakMode = .byTruncatingTail
+        heading.toolTip = heavyHeading
         listStack.addArrangedSubview(heading)
 
-        let note = NSTextField(labelWithString: t("Van enteras a la Papelera. Library y Applications no aparecen."))
-        note.font = .systemFont(ofSize: 10)
-        note.textColor = .secondaryLabelColor
-        note.lineBreakMode = .byWordWrapping
-        note.maximumNumberOfLines = 2
-        note.preferredMaxLayoutWidth = 350
-        listStack.addArrangedSubview(note)
+        if browseStack.isEmpty {
+            addFolderNote(t("Van enteras a la Papelera. Abre una con el triángulo para elegir lo de dentro. Library y Applications no aparecen."), lines: 3)
+        } else {
+            let back = NSButton(title: t("‹ Volver"), target: self, action: #selector(goBack))
+            back.bezelStyle = .inline
+            back.isBordered = false
+            back.font = .systemFont(ofSize: 11, weight: .medium)
+            back.toolTip = t("Vuelve a la carpeta anterior.")
+            listStack.addArrangedSubview(back)
+            addFolderNote(t("Elige lo que ocupa espacio. Lo que marques va a la Papelera."), lines: 2)
+        }
 
-        guard !isScanningFolders else {
+        if isScanningBrowse {
+            let busy = NSTextField(labelWithString: t("Midiendo lo que hay dentro…"))
+            busy.font = .systemFont(ofSize: 11)
+            busy.textColor = .secondaryLabelColor
+            listStack.addArrangedSubview(busy)
+            return
+        }
+        if browseStack.isEmpty && isScanningFolders {
             let busy = NSTextField(labelWithString: t("Midiendo carpetas…"))
             busy.font = .systemFont(ofSize: 11)
             busy.textColor = .secondaryLabelColor
             listStack.addArrangedSubview(busy)
             return
         }
-        guard !heavyFolders.isEmpty else {
-            let empty = NSTextField(labelWithString: t("No hay carpetas de más de 100 MB."))
+
+        let shown = shownFolders
+        guard !shown.isEmpty else {
+            let empty = NSTextField(labelWithString: browseStack.isEmpty
+                ? t("No hay carpetas de más de 100 MB.")
+                : t("No hay nada de más de 1 MB aquí."))
             empty.font = .systemFont(ofSize: 11)
             empty.textColor = .secondaryLabelColor
             listStack.addArrangedSubview(empty)
             return
         }
 
-        for (index, folder) in heavyFolders.enumerated() {
+        for (index, folder) in shown.enumerated() {
             let title = "\(folder.url.lastPathComponent) · \(StartupItem.formatBytes(folder.size))"
             let check = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggleFolder(_:)))
             check.tag = index
-            check.state = selectedFolders.contains(folder.url.path) ? .on : .off
+            check.state = selectedFolders[folder.url.path] != nil ? .on : .off
             check.font = .systemFont(ofSize: 11)
             check.lineBreakMode = .byTruncatingMiddle
             check.toolTip = folder.url.path
-            listStack.addArrangedSubview(check)
-            check.widthAnchor.constraint(equalTo: listStack.widthAnchor, constant: -12).isActive = true
+
+            guard folder.isFolder else {
+                listStack.addArrangedSubview(check)
+                check.widthAnchor.constraint(equalTo: listStack.widthAnchor, constant: -12).isActive = true
+                continue
+            }
+            // A folder is also a door: the triangle shows what it holds.
+            let open = ClosureButton(symbol: "chevron.right", tooltip: t("Ver lo que hay dentro")) { [weak self] in
+                self?.openFolder(folder.url)
+            }
+            let row = NSStackView(views: [check, open])
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 4
+            listStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: listStack.widthAnchor, constant: -12).isActive = true
+            check.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -22).isActive = true
+            open.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        }
+
+        // A pick from a folder the user left is still marked: say so, or the
+        // size in the button looks wrong.
+        let outside = selectedFolders.values
+            .filter { pick in !shown.contains { $0.url.path == pick.url.path } }
+            .sorted { $0.size > $1.size }
+        if !outside.isEmpty {
+            let names = outside
+                .map { "\(displayPath($0.url.path))\($0.isFolder ? "/" : "") · \(StartupItem.formatBytes($0.size))" }
+                .joined(separator: ", ")
+            addFolderNote(String(format: t("También marcado: %@"), names), lines: 3)
         }
     }
 
+    private func addFolderNote(_ text: String, lines: Int) {
+        let note = NSTextField(labelWithString: text)
+        note.font = .systemFont(ofSize: 10)
+        note.textColor = .secondaryLabelColor
+        note.lineBreakMode = .byWordWrapping
+        note.maximumNumberOfLines = lines
+        note.preferredMaxLayoutWidth = 350
+        listStack.addArrangedSubview(note)
+    }
+
+    /// Where the user is: the home folder, or a folder they opened.
+    private var heavyHeading: String {
+        guard let open = browseStack.last else {
+            return t("Carpetas pesadas de tu carpeta personal")
+        }
+        return String(format: t("Carpetas pesadas › %@"), displayPath(open.path))
+    }
+
+    /// The path inside the home folder, so a deep folder is easy to read.
+    private func displayPath(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home + "/") ? String(path.dropFirst(home.count + 1)) : path
+    }
+
+    /// The folders on screen: the home ones, or the open folder's items.
+    private var shownFolders: [HeavyFolder] {
+        browseStack.isEmpty ? heavyFolders : browseItems
+    }
+
     @objc private func toggleFolder(_ sender: NSButton) {
-        guard sender.tag >= 0, sender.tag < heavyFolders.count else { return }
-        let path = heavyFolders[sender.tag].url.path
+        let shown = shownFolders
+        guard sender.tag >= 0, sender.tag < shown.count else { return }
+        let folder = shown[sender.tag]
         if sender.state == .on {
-            selectedFolders.insert(path)
+            selectedFolders[folder.url.path] = folder
         } else {
-            selectedFolders.remove(path)
+            selectedFolders.removeValue(forKey: folder.url.path)
         }
         updateButton()
+    }
+
+    private func openFolder(_ url: URL) {
+        browseStack.append(url)
+        loadBrowseItems()
+    }
+
+    @objc private func goBack() {
+        guard !browseStack.isEmpty else { return }
+        browseStack.removeLast()
+        browseItems = []
+        isScanningBrowse = false
+        if browseStack.isEmpty {
+            releaseBusy()
+            rebuild()
+        } else {
+            loadBrowseItems()
+        }
+    }
+
+    /// Reads what the open folder holds, off the main thread.
+    private func loadBrowseItems() {
+        guard let open = browseStack.last else { return }
+        isScanningBrowse = true
+        browseItems = []
+        holdBusy()
+        rebuild()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let found = HeavyFolderScanner.children(of: open)
+            DispatchQueue.main.async {
+                // An answer for a folder the user already closed is dropped.
+                guard let self, self.browseStack.last == open else { return }
+                self.isScanningBrowse = false
+                self.browseItems = found
+                self.rebuild()
+                self.releaseBusy()
+            }
+        }
+    }
+
+    private func resetBrowsing() {
+        browseStack = []
+        browseItems = []
+        isScanningBrowse = false
+    }
+
+    /// Drops a marked folder that no longer exists, such as one already trashed.
+    private func pruneSelectedFolders() {
+        selectedFolders = selectedFolders.filter { FileManager.default.fileExists(atPath: $0.key) }
     }
 
     /// The user's own big files, below the groups. Nothing is marked: these
@@ -462,8 +597,15 @@ final class SpaceViewController: NSViewController {
         largeFiles.filter { selectedFiles.contains($0.url.path) }
     }
 
+    /// The marked folders, without those already inside another marked one:
+    /// a parent takes its children with it.
     private var chosenFolders: [HeavyFolder] {
-        heavyFolders.filter { selectedFolders.contains($0.url.path) }
+        let all = Array(selectedFolders.values)
+        return all.filter { pick in
+            !all.contains { other in
+                other.url.path != pick.url.path && pick.url.path.hasPrefix(other.url.path + "/")
+            }
+        }.sorted { $0.size > $1.size }
     }
 
     private func updateButton() {
@@ -516,7 +658,7 @@ final class SpaceViewController: NSViewController {
         }
         if !folders.isEmpty {
             if !details.isEmpty { details += "\n" }
-            details += folders.map { "• \($0.url.lastPathComponent)/ · \(StartupItem.formatBytes($0.size))" }
+            details += folders.map { "• \(displayPath($0.url.path))\($0.isFolder ? "/" : "") · \(StartupItem.formatBytes($0.size))" }
                 .joined(separator: "\n")
         }
         details += "\n\n" + t("Se borra lo que ya no hace falta. Los archivos que uses no se tocan.")

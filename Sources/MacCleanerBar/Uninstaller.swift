@@ -534,14 +534,38 @@ final class Uninstaller {
     struct RemovalResult {
         var removed = 0
         var failed: [String] = []
+        /// Why the administrator step failed, when macOS gave a reason.
+        var adminError = ""
+
+        /// True when macOS blocked the removal for lack of App Management.
+        var blockedByPermission: Bool {
+            let lower = adminError.lowercased()
+            return lower.contains("not permitted") || lower.contains("not authorized")
+        }
 
         var message: String {
+            var text: String
             if failed.isEmpty {
-                return String(format: t("Se eliminaron %d elementos."), removed)
+                text = String(format: t("Se eliminaron %d elementos."), removed)
+            } else {
+                text = String(format: t("Se eliminaron %d elementos. Fallaron %d: %@"),
+                              removed, failed.count, failed.prefix(3).joined(separator: ", "))
             }
-            return String(format: t("Se eliminaron %d elementos. Fallaron %d: %@"),
-                          removed, failed.count, failed.prefix(3).joined(separator: ", "))
+            if blockedByPermission {
+                text += " " + t("macOS no dejó borrar los archivos de la app. Activa MacCleanerBar en Ajustes del Sistema > Privacidad y Seguridad > Gestión de apps y vuelve a intentarlo.")
+            } else if !adminError.isEmpty {
+                text += " " + String(format: t("Motivo: %@"), adminError)
+            }
+            return text
         }
+    }
+
+    /// The useful line of an osascript error, without the noise.
+    private static func errorLine(_ output: String) -> String {
+        let line = output.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        return line.count > 160 ? String(line.prefix(160)) + "…" : line
     }
 
     /// Stops the app. Must run on the main thread.
@@ -643,7 +667,15 @@ final class Uninstaller {
             if outcome.ok {
                 result.removed += plan.count
             } else {
-                result.failed.append(contentsOf: plan.map { $0.item.url.lastPathComponent })
+                // Some steps may have worked: count only what is still there.
+                for step in plan {
+                    if FileManager.default.fileExists(atPath: step.item.url.path) {
+                        result.failed.append(step.item.url.lastPathComponent)
+                    } else {
+                        result.removed += 1
+                    }
+                }
+                result.adminError = Self.errorLine(outcome.output)
             }
         }
 

@@ -432,6 +432,8 @@ enum LargeFileScanner {
 struct HeavyFolder {
     let url: URL
     let size: UInt64
+    /// True for a folder. A file cannot be opened to look inside.
+    var isFolder: Bool = false
 }
 
 /// Finds the heavy folders directly inside the home folder. Library and
@@ -456,7 +458,29 @@ enum HeavyFolderScanner {
             if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true { continue }
             let size = SpacePlanner.folderSize(path)
             guard size >= minimum else { continue }
-            found.append(HeavyFolder(url: url, size: size))
+            found.append(HeavyFolder(url: url, size: size, isFolder: true))
+        }
+        return found.sorted { $0.size > $1.size }.prefix(limit).map { $0 }
+    }
+
+    /// The heaviest items directly inside one folder. Files count too, so the
+    /// user can pick one big file without leaving the folder.
+    static func children(of folder: URL, minimum: UInt64 = 1_000_000,
+                         limit: Int = 30) -> [HeavyFolder] {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return [] }
+
+        var found: [HeavyFolder] = []
+        for name in names {
+            if name.hasPrefix(".") { continue }
+            let url = folder.appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
+            // A link is not followed: its target is counted where it lives.
+            if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true { continue }
+            let size = isDirectory.boolValue ? SpacePlanner.folderSize(url.path) : SpacePlanner.fileSize(url.path)
+            guard size >= minimum else { continue }
+            found.append(HeavyFolder(url: url, size: size, isFolder: isDirectory.boolValue))
         }
         return found.sorted { $0.size > $1.size }.prefix(limit).map { $0 }
     }
